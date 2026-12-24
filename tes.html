@@ -1,0 +1,1576 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OKEPRINT CIBUBUR — Sistem Surat Perintah Kerja (SPK)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #070B34;
+        }
+
+        .font-mono-code {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #FF4D00;
+        }
+
+        /* Print Styles - Menyembunyikan seluruh UI web dan hanya mencetak area lembar SPK */
+        @media print {
+            body * {
+                visibility: hidden;
+            }
+            #print-area, #print-area * {
+                visibility: visible;
+            }
+            #print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                margin: 0 !important;
+                padding: 0 !important;
+                box-shadow: none !important;
+                border: none !important;
+                background: white !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            @page {
+                margin: 8mm;
+            }
+        }
+
+        /* Styling khusus simulasi Thermal 80mm di preview maupun print */
+        .print-format-thermal {
+            max-width: 80mm !important;
+            width: 80mm !important;
+            margin: 0 auto !important;
+            font-size: 11px !important;
+            line-height: 1.35 !important;
+        }
+        .print-format-thermal h1 { font-size: 14px !important; }
+        .print-format-thermal h2 { font-size: 12px !important; }
+        .print-format-thermal .print-logo-img {
+            max-height: 44px !important;
+            margin: 0 auto 4px auto !important;
+        }
+        .print-format-thermal table th,
+        .print-format-thermal table td {
+            padding: 3px 4px !important;
+            font-size: 10px !important;
+        }
+
+        /* Styling khusus simulasi Lembar Kerja A5/A4 */
+        .print-format-a4 {
+            max-width: 210mm !important;
+            width: 100% !important;
+            margin: 0 auto !important;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-orange-100 selection:text-[#00468C]">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 no-print"></div>
+
+    <!-- Header / Navbar -->
+    <header class="bg-[#070B34] text-white sticky top-0 z-30 shadow-md border-b-4 border-[#FF4D00] no-print">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex items-center justify-between gap-4">
+            <!-- Brand & Logo Asli 47604_2.jpg -->
+            <div class="flex items-center gap-3.5 min-w-0">
+                <label title="Klik jika ingin memilih file logo lokal (default: 47604_2.jpg)" class="cursor-pointer shrink-0 block rounded-lg overflow-hidden border border-[#FF4D00]/70 bg-[#FF4D00] shadow-sm">
+                    <img id="header-logo-img"
+                         src="47604_2.jpg"
+                         alt="OKEPRINT CIBUBUR"
+                         onerror="handleLogoError(this)"
+                         class="h-12 sm:h-14 w-auto object-contain block">
+                    <input type="file" accept="image/*" onchange="selectLocalLogo(event)" class="hidden">
+                </label>
+
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <h1 class="font-extrabold text-base sm:text-lg tracking-tight leading-none text-white truncate">OKEPRINT CIBUBUR</h1>
+                        <span class="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#FF4D00] text-white">
+                            SPK Produksi
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-300 mt-1 truncate">
+                        Jl. Alternatif Cibubur No.34, RT.001/RW.010, Jatikarya, Kec. Jatisampurna, Kota Bks, Jawa Barat 17435 • Telp: <span class="text-orange-300 font-semibold">0811-1941-111</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Jam & Tombol Aksi Utama -->
+            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                <div class="hidden md:flex flex-col items-end mr-2 text-right">
+                    <span id="live-date" class="text-xs font-medium text-slate-300"></span>
+                    <span id="live-clock" class="text-xs font-mono-code font-bold text-[#FF4D00]"></span>
+                </div>
+
+                <button type="button" onclick="resetToDemoData()" title="Muat ulang data contoh" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition text-xs flex items-center gap-1.5 border border-slate-700">
+                    <i class="ph ph-arrows-clockwise text-base"></i>
+                    <span class="hidden sm:inline">Reset Demo</span>
+                </button>
+
+                <button type="button" onclick="openNewOrderModal()" class="px-4 py-2.5 rounded-xl bg-[#FF4D00] hover:bg-[#E64500] active:bg-[#cc3d00] text-white font-semibold text-sm shadow-lg shadow-[#FF4D00]/30 transition flex items-center gap-2">
+                    <i class="ph-bold ph-plus-circle text-lg"></i>
+                    <span>Buat SPK Baru</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 no-print">
+
+        <!-- 1. Dashboard Ringkasan Metrik Real-Time -->
+        <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+            <!-- Total SPK -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-[#00468C] uppercase tracking-wider">Total SPK</span>
+                    <div class="w-8 h-8 rounded-lg bg-blue-50 text-[#00468C] flex items-center justify-center">
+                        <i class="ph-bold ph-files text-lg"></i>
+                    </div>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="stat-total" class="text-2xl sm:text-3xl font-extrabold text-[#070B34]">0</span>
+                    <span class="text-xs text-slate-400">order</span>
+                </div>
+            </div>
+
+            <!-- Antrean Desain / Pra-Cetak -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-amber-700 uppercase tracking-wider">Pra-Cetak</span>
+                    <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                        <i class="ph-bold ph-pen-nib text-lg"></i>
+                    </div>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="stat-prepress" class="text-2xl sm:text-3xl font-extrabold text-amber-600">0</span>
+                    <span class="text-xs text-slate-400">desain/layout</span>
+                </div>
+            </div>
+
+            <!-- Proses Cetak & Finishing -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-[#FF4D00] uppercase tracking-wider">Produksi</span>
+                    <div class="w-8 h-8 rounded-lg bg-orange-50 text-[#FF4D00] flex items-center justify-center">
+                        <i class="ph-bold ph-gear-six text-lg"></i>
+                    </div>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="stat-production" class="text-2xl sm:text-3xl font-extrabold text-[#FF4D00]">0</span>
+                    <span class="text-xs text-slate-400">cetak/finishing</span>
+                </div>
+            </div>
+
+            <!-- Siap Diambil -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm hover:shadow-md transition">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-emerald-700 uppercase tracking-wider">Siap Diambil</span>
+                    <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <i class="ph-bold ph-check-circle text-lg"></i>
+                    </div>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="stat-ready" class="text-2xl sm:text-3xl font-extrabold text-emerald-600">0</span>
+                    <span class="text-xs text-slate-400">selesai</span>
+                </div>
+            </div>
+
+            <!-- Urgent / Deadline Dekat -->
+            <div class="col-span-2 sm:col-span-1 bg-white rounded-2xl p-4 border border-[#E10600]/40 shadow-sm hover:shadow-md transition relative overflow-hidden">
+                <div class="absolute right-0 top-0 w-16 h-16 bg-[#E10600]/10 rounded-bl-full"></div>
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-[#E10600] uppercase tracking-wider">Urgent / Mepet</span>
+                    <div class="w-8 h-8 rounded-lg bg-red-50 text-[#E10600] flex items-center justify-center">
+                        <i class="ph-bold ph-warning-circle text-lg"></i>
+                    </div>
+                </div>
+                <div class="mt-2 flex items-baseline gap-2">
+                    <span id="stat-urgent" class="text-2xl sm:text-3xl font-extrabold text-[#E10600]">0</span>
+                    <span class="text-xs text-[#E10600] font-medium">&lt; 4 jam / lewat</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Filter & Pencarian Antrean -->
+        <section class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-4">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <!-- Filter Pills -->
+                <div class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0" id="status-filter-tabs">
+                    <button type="button" data-status="ALL" class="filter-tab active px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition whitespace-nowrap bg-[#FF4D00] text-white shadow-sm">
+                        Semua Antrean
+                    </button>
+                    <button type="button" data-status="Menunggu Desain" class="filter-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition whitespace-nowrap bg-slate-100 text-[#070B34] hover:bg-orange-50">
+                        Menunggu Desain
+                    </button>
+                    <button type="button" data-status="Siap Cetak" class="filter-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition whitespace-nowrap bg-slate-100 text-[#070B34] hover:bg-orange-50">
+                        Siap Cetak
+                    </button>
+                    <button type="button" data-status="Proses Cetak" class="filter-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition whitespace-nowrap bg-slate-100 text-[#070B34] hover:bg-orange-50">
+                        Proses Cetak
+                    </button>
+                    <button type="button" data-status="Finishing" class="filter-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition whitespace-nowrap bg-slate-100 text-[#070B34] hover:bg-orange-50">
+                        Finishing
+                    </button>
+                    <button type="button" data-status="Siap Diambil" class="filter-tab px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition whitespace-nowrap bg-slate-100 text-[#070B34] hover:bg-orange-50">
+                        Selesai / Siap Diambil
+                    </button>
+                </div>
+
+                <!-- Search & Machine Filter -->
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                    <select id="machine-filter" onchange="renderOrders()" class="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-[#070B34] focus:outline-none focus:ring-2 focus:ring-[#FF4D00]">
+                        <option value="ALL">Semua Mesin</option>
+                        <option value="Digital A3+">Digital A3+</option>
+                        <option value="Outdoor">Mesin Outdoor</option>
+                        <option value="Indoor">Mesin Indoor</option>
+                        <option value="Offset">Mesin Offset</option>
+                    </select>
+
+                    <div class="relative flex-1 sm:w-64">
+                        <i class="ph ph-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-base"></i>
+                        <input type="text" id="search-input" oninput="renderOrders()" placeholder="Cari No. SPK, Pelanggan, File..." class="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 bg-slate-50 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#FF4D00] transition">
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. Daftar Antrean Produksi Interaktif -->
+        <section id="orders-container" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <!-- Kartu SPK dirender melalui JS -->
+        </section>
+
+        <!-- Empty State -->
+        <div id="empty-state" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center">
+            <div class="w-16 h-16 rounded-2xl bg-orange-50 text-[#FF4D00] flex items-center justify-center mx-auto mb-4">
+                <i class="ph ph-folder-open text-3xl"></i>
+            </div>
+            <h3 class="text-base font-bold text-[#070B34]">Tidak ada SPK ditemukan</h3>
+            <p class="text-sm text-slate-500 mt-1 max-w-md mx-auto">Belum ada Surat Perintah Kerja yang cocok dengan filter pencarian Anda, atau antrean produksi masih kosong.</p>
+            <button type="button" onclick="openNewOrderModal()" class="mt-4 px-4 py-2 rounded-xl bg-[#FF4D00] hover:bg-[#E64500] text-white text-sm font-semibold transition inline-flex items-center gap-2">
+                <i class="ph-bold ph-plus"></i> Buat SPK Baru
+            </button>
+        </div>
+
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: FORM INPUT / EDIT SPK MULTI-ITEM                             -->
+    <!-- ===================================================================== -->
+    <div id="order-modal" class="fixed inset-0 z-40 hidden bg-[#070B34]/70 backdrop-blur-sm overflow-y-auto p-3 sm:p-6 no-print">
+        <div class="bg-white rounded-2xl max-w-4xl mx-auto shadow-2xl border border-slate-200 overflow-hidden my-4">
+            <!-- Modal Header -->
+            <div class="px-6 py-4 bg-[#070B34] text-white flex items-center justify-between border-b-4 border-[#FF4D00]">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-lg bg-[#FF4D00] flex items-center justify-center text-white">
+                        <i class="ph-bold ph-file-plus text-xl"></i>
+                    </div>
+                    <div>
+                        <h2 id="modal-form-title" class="font-bold text-base sm:text-lg">Buat Surat Perintah Kerja (SPK)</h2>
+                        <p class="text-xs text-slate-300">OKEPRINT CIBUBUR • Input data pelanggan & spesifikasi item cetak</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeOrderModal()" class="p-2 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition">
+                    <i class="ph-bold ph-x text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Modal Form Body -->
+            <form id="spk-form" onsubmit="saveSPKOrder(event)" class="p-5 sm:p-6 space-y-6 max-h-[82vh] overflow-y-auto">
+                <input type="hidden" id="edit-order-id">
+
+                <!-- Bagian A: Informasi Pelanggan & Order -->
+                <div class="bg-slate-50/90 p-4 rounded-xl border border-slate-200/90 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+                        <h3 class="text-sm font-bold text-[#00468C] flex items-center gap-2">
+                            <i class="ph-bold ph-user-circle text-[#FF4D00] text-base"></i>
+                            1. Informasi Pelanggan & Jadwal
+                        </h3>
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs text-slate-500 font-medium">No. SPK:</span>
+                            <input type="text" id="input-spk-number" readonly class="font-mono-code text-xs font-bold bg-orange-50 text-[#00468C] px-2.5 py-1 rounded-md border border-orange-200 w-40 text-center">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-[#070B34] mb-1">Nama Pelanggan / Instansi <span class="text-[#E10600]">*</span></label>
+                            <input type="text" id="input-customer-name" required placeholder="Contoh: Budi Santoso / PT Maju" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#FF4D00] focus:border-[#FF4D00] focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-[#070B34] mb-1">No. WhatsApp <span class="text-[#E10600]">*</span></label>
+                            <input type="tel" id="input-customer-wa" required placeholder="Contoh: 081234567890" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#FF4D00] focus:border-[#FF4D00] focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-[#070B34] mb-1">Deadline Selesai <span class="text-[#E10600]">*</span></label>
+                            <input type="datetime-local" id="input-deadline" required class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#FF4D00] focus:border-[#FF4D00] focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-[#070B34] mb-1">Status Pembayaran <span class="text-[#E10600]">*</span></label>
+                            <select id="input-payment-status" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-[#FF4D00] focus:outline-none">
+                                <option value="Belum Bayar">Belum Bayar</option>
+                                <option value="DP 50%">DP 50%</option>
+                                <option value="Lunas">Lunas</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-[#070B34] mb-1">Status Awal Produksi</label>
+                            <select id="input-production-status" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:ring-2 focus:ring-[#FF4D00] focus:outline-none">
+                                <option value="Menunggu Desain">Menunggu Desain / Pra-cetak</option>
+                                <option value="Siap Cetak">Siap Cetak (File Ready)</option>
+                                <option value="Proses Cetak">Proses Cetak</option>
+                                <option value="Finishing">Finishing</option>
+                                <option value="Siap Diambil">Selesai / Siap Diambil</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-[#070B34] mb-1">Nama CS / Penerima Order</label>
+                            <input type="text" id="input-cs-name" value="Admin CS" placeholder="Nama staf penerima" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#FF4D00] focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-[#070B34] mb-1">Catatan Order (Opsional)</label>
+                        <input type="text" id="input-general-notes" placeholder="Contoh: Pelanggan minta difotokan hasil cetak dulu sebelum dikirim..." class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-[#FF4D00] focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Bagian B: Daftar Multi-Item Cetakan -->
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-[#00468C] flex items-center gap-2">
+                            <i class="ph-bold ph-stack text-[#FF4D00] text-base"></i>
+                            2. Spesifikasi Item Cetakan
+                        </h3>
+                        <button type="button" onclick="addItemRow()" class="px-3 py-1.5 rounded-lg bg-[#00468C] hover:bg-[#00366e] text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                            <i class="ph-bold ph-plus"></i> Tambah Baris Item
+                        </button>
+                    </div>
+
+                    <div id="items-form-list" class="space-y-4">
+                        <!-- Baris item cetak dirender di sini -->
+                    </div>
+                </div>
+
+                <!-- Modal Footer -->
+                <div class="pt-4 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-end gap-3">
+                    <button type="button" onclick="closeOrderModal()" class="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm hover:bg-slate-50 transition">
+                        Batal
+                    </button>
+                    <button type="submit" class="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-[#FF4D00] hover:bg-[#E64500] text-white font-semibold text-sm shadow-lg shadow-[#FF4D00]/25 transition flex items-center justify-center gap-2">
+                        <i class="ph-bold ph-floppy-disk text-base"></i>
+                        <span>Simpan SPK ke Antrean</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: PRATINJAU & CETAK LEMBAR SPK (PRINT VIEW)                    -->
+    <!-- ===================================================================== -->
+    <div id="print-modal" class="fixed inset-0 z-50 hidden bg-[#070B34]/80 backdrop-blur-sm overflow-y-auto p-3 sm:p-6">
+        <div class="max-w-4xl mx-auto my-2 space-y-4">
+            <!-- Toolbar Kontrol Cetak -->
+            <div class="bg-white rounded-2xl p-4 shadow-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3 no-print">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold uppercase tracking-wider text-[#00468C]">Format Kertas:</span>
+                    <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+                        <button type="button" id="btn-format-a4" onclick="setPrintFormat('a4')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#FF4D00] text-white shadow-sm transition flex items-center gap-1.5">
+                            <i class="ph-bold ph-file-text"></i> Lembar Kerja A5 / A4
+                        </button>
+                        <button type="button" id="btn-format-thermal" onclick="setPrintFormat('thermal')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#070B34] hover:bg-orange-50 transition flex items-center gap-1.5">
+                            <i class="ph-bold ph-receipt"></i> Struk Thermal 80mm
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="window.print()" class="px-5 py-2.5 rounded-xl bg-[#00468C] hover:bg-[#00366e] text-white font-bold text-sm shadow-lg shadow-[#00468C]/25 transition flex items-center gap-2">
+                        <i class="ph-bold ph-printer text-lg text-[#FF4D00]"></i>
+                        <span>Cetak SPK</span>
+                    </button>
+                    <button type="button" onclick="closePrintModal()" class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition" title="Tutup">
+                        <i class="ph-bold ph-x text-lg"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Area Kertas SPK yang Akan Dicetak -->
+            <div class="bg-slate-200/80 p-4 sm:p-8 rounded-2xl border border-slate-300 overflow-x-auto flex justify-center">
+                <div id="print-area" class="bg-white text-[#070B34] p-6 sm:p-8 rounded-lg shadow-lg border border-slate-300 print-format-a4">
+                    <!-- Konten Lembar SPK dirender secara dinamis -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT APPLICATION LOGIC                                          -->
+    <!-- ===================================================================== -->
+    <script>
+        // Kunci penyimpanan localStorage
+        const STORAGE_KEY = 'okeprint_cibubur_spk_v1';
+
+        // Sumber gambar logo asli (47604_2.jpg)
+        let activeLogoSrc = '47604_2.jpg';
+
+        // State Aplikasi
+        let orders = [];
+        let currentStatusFilter = 'ALL';
+        let currentPrintFormat = 'a4'; // 'a4' atau 'thermal'
+
+        // Konfigurasi Warna & Label Status Produksi (Palet Oranye & Biru Royal/Navy Okeprint)
+        const STATUS_CONFIG = {
+            'Menunggu Desain': {
+                badge: 'bg-amber-100 text-amber-800 border-amber-300',
+                next: 'Siap Cetak',
+                nextLabel: 'ACC Desain -> Siap Cetak'
+            },
+            'Siap Cetak': {
+                badge: 'bg-blue-100 text-[#00468C] border-blue-300',
+                next: 'Proses Cetak',
+                nextLabel: 'Mulai Cetak'
+            },
+            'Proses Cetak': {
+                badge: 'bg-orange-100 text-[#E64500] border-orange-300',
+                next: 'Finishing',
+                nextLabel: 'Kirim ke Finishing'
+            },
+            'Finishing': {
+                badge: 'bg-indigo-100 text-[#070B34] border-indigo-300',
+                next: 'Siap Diambil',
+                nextLabel: 'Selesai Finishing'
+            },
+            'Siap Diambil': {
+                badge: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+                next: null,
+                nextLabel: 'Order Selesai'
+            }
+        };
+
+        const PAYMENT_CONFIG = {
+            'Lunas': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            'DP 50%': 'bg-orange-50 text-[#E64500] border-orange-200',
+            'Belum Bayar': 'bg-red-50 text-[#E10600] border-red-200'
+        };
+
+        // Fallback bersih jika file 47604_2.jpg tidak berada satu folder dengan HTML saat pratinjau
+        function handleLogoError(imgEl) {
+            imgEl.onerror = null;
+            imgEl.src = 'https://placehold.co/320x105/FF4D00/FFFFFF?text=OKEPRINT+CIBUBUR';
+        }
+
+        // Opsional: pilih file logo 47604_2.jpg dari komputer bila dibuka terpisah
+        function selectLocalLogo(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                activeLogoSrc = e.target.result;
+                const headerImg = document.getElementById('header-logo-img');
+                if (headerImg) headerImg.src = activeLogoSrc;
+                if (activePrintOrderId) renderPrintDocument();
+                showToast('Logo berhasil diperbarui!', 'success');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Helper: Mendapatkan string waktu relatif dari sekarang untuk dummy data yang selalu relevan
+        function getRelativeISO(hoursOffset) {
+            const d = new Date(Date.now() + hoursOffset * 3600 * 1000);
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
+
+        // Data Awal Contoh Realistis Percetakan
+        function getInitialDummyData() {
+            const todayStr = formatDateCode(new Date());
+            return [
+                {
+                    id: 'ord-1',
+                    spkNumber: `SPK-${todayStr}-001`,
+                    customerName: 'CV. Maju Bersama',
+                    customerWa: '081234567890',
+                    createdAt: getRelativeISO(-3),
+                    deadline: getRelativeISO(1.5), // Urgent (< 4 jam)
+                    paymentStatus: 'Lunas',
+                    productionStatus: 'Proses Cetak',
+                    csName: 'Rina (CS)',
+                    generalNotes: 'Tolong pastikan warna biru logo tidak terlalu gelap, pelanggan tunggu sore ini.',
+                    items: [
+                        {
+                            fileName: 'Spanduk_Grand_Opening_3x1m_FINAL.pdf',
+                            category: 'Banner/Spanduk',
+                            material: 'Flexi China 280gr',
+                            size: '300 x 100 cm',
+                            qty: 2,
+                            machine: 'Outdoor',
+                            finishing: 'Mata Ayam (4 Sudut) + Lipat Pas',
+                            itemNotes: 'Lebihkan bleed 3cm keliling untuk lipatan'
+                        }
+                    ]
+                },
+                {
+                    id: 'ord-2',
+                    spkNumber: `SPK-${todayStr}-002`,
+                    customerName: 'Kopi Senja Nusantara',
+                    customerWa: '085698765432',
+                    createdAt: getRelativeISO(-2),
+                    deadline: getRelativeISO(3), // Urgent (< 4 jam)
+                    paymentStatus: 'DP 50%',
+                    productionStatus: 'Menunggu Desain',
+                    csName: 'Rina (CS)',
+                    generalNotes: 'Desain sticker sedang revisi ukuran diameter dari klien.',
+                    items: [
+                        {
+                            fileName: 'Sticker_Cup_Kopi_5x5cm.ai',
+                            category: 'Sticker',
+                            material: 'Sticker Vinyl Glossy',
+                            size: '5 x 5 cm (A3+)',
+                            qty: 20,
+                            machine: 'Digital A3+',
+                            finishing: 'Die-Cut / Kiss-Cut',
+                            itemNotes: '20 lembar A3+, cutting setengah putus (kiss-cut)'
+                        },
+                        {
+                            fileName: 'Brosur_Menu_Promo_A5.pdf',
+                            category: 'Brosur/Flyer',
+                            material: 'Art Paper 150gr',
+                            size: 'A5 (14.8 x 21 cm)',
+                            qty: 500,
+                            machine: 'Digital A3+',
+                            finishing: 'Potong Sisih',
+                            itemNotes: 'Cetak bolak-balik (2 sisi)'
+                        }
+                    ]
+                },
+                {
+                    id: 'ord-3',
+                    spkNumber: `SPK-${todayStr}-003`,
+                    customerName: 'Dr. Hendra Wijaya, Sp.PD',
+                    customerWa: '081311223344',
+                    createdAt: getRelativeISO(-5),
+                    deadline: getRelativeISO(18),
+                    paymentStatus: 'Lunas',
+                    productionStatus: 'Finishing',
+                    csName: 'Dimas (CS)',
+                    generalNotes: 'Masukkan ke dalam box kartu nama mika bening.',
+                    items: [
+                        {
+                            fileName: 'Kartu_Nama_Dr_Hendra_2Sisi.cdr',
+                            category: 'Kartu Nama',
+                            material: 'Art Carton 260gr',
+                            size: '9 x 5.5 cm',
+                            qty: 5,
+                            machine: 'Digital A3+',
+                            finishing: 'Laminasi Doff + Potong Sisih',
+                            itemNotes: '5 Box (500 lembar), laminasi doff 2 sisi'
+                        }
+                    ]
+                },
+                {
+                    id: 'ord-4',
+                    spkNumber: `SPK-${todayStr}-004`,
+                    customerName: 'Bakery Roti Hangat',
+                    customerWa: '087855667788',
+                    createdAt: getRelativeISO(-8),
+                    deadline: getRelativeISO(26),
+                    paymentStatus: 'Lunas',
+                    productionStatus: 'Siap Diambil',
+                    csName: 'Dimas (CS)',
+                    generalNotes: 'Sudah di-packing kardus, siap diambil kurir.',
+                    items: [
+                        {
+                            fileName: 'Dus_Roti_Kraft_20x10x8cm.pdf',
+                            category: 'Kemasan/Box',
+                            material: 'Ivory 300gr',
+                            size: '20 x 10 x 8 cm',
+                            qty: 1000,
+                            machine: 'Offset',
+                            finishing: 'Laminasi Glossy + Die-Cut/Pond',
+                            itemNotes: 'Pond lipatan rapi, tanpa lem (model selip)'
+                        }
+                    ]
+                }
+            ];
+        }
+
+        // Inisialisasi Aplikasi
+        window.onload = function() {
+            updateClock();
+            setInterval(updateClock, 1000);
+
+            loadOrdersFromStorage();
+            setupFilterListeners();
+            renderAll();
+        };
+
+        // Update Jam Real-time di Header
+        function updateClock() {
+            const now = new Date();
+            const dateOptions = { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' };
+            document.getElementById('live-date').textContent = now.toLocaleDateString('id-ID', dateOptions);
+            document.getElementById('live-clock').textContent = now.toLocaleTimeString('id-ID', { hour12: false }) + ' WIB';
+        }
+
+        // Load & Save localStorage
+        function loadOrdersFromStorage() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    orders = JSON.parse(raw);
+                } else {
+                    orders = getInitialDummyData();
+                    saveOrdersToStorage();
+                }
+            } catch (e) {
+                console.error('Gagal membaca localStorage:', e);
+                orders = getInitialDummyData();
+            }
+        }
+
+        function saveOrdersToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(orders));
+            } catch (e) {
+                console.error('Gagal menyimpan ke localStorage:', e);
+            }
+        }
+
+        function resetToDemoData() {
+            orders = getInitialDummyData();
+            saveOrdersToStorage();
+            renderAll();
+            showToast('Data contoh SPK berhasil dimuat ulang!', 'info');
+        }
+
+        // Format Kode Tanggal YYYYMMDD
+        function formatDateCode(dateObj) {
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${dateObj.getFullYear()}${pad(dateObj.getMonth() + 1)}${pad(dateObj.getDate())}`;
+        }
+
+        // Generate Nomor SPK Otomatis (SPK-YYYYMMDD-XXX)
+        function generateNextSPKNumber() {
+            const todayCode = formatDateCode(new Date());
+            const prefix = `SPK-${todayCode}-`;
+            let maxSeq = 0;
+
+            orders.forEach(ord => {
+                if (ord.spkNumber && ord.spkNumber.startsWith(prefix)) {
+                    const numPart = parseInt(ord.spkNumber.replace(prefix, ''), 10);
+                    if (!isNaN(numPart) && numPart > maxSeq) {
+                        maxSeq = numPart;
+                    }
+                }
+            });
+
+            const nextSeq = String(maxSeq + 1).padStart(3, '0');
+            return `${prefix}${nextSeq}`;
+        }
+
+        // Format Tampilan Tanggal & Jam
+        function formatDisplayDateTime(isoString) {
+            if (!isoString) return '-';
+            const d = new Date(isoString);
+            if (isNaN(d.getTime())) return isoString;
+            const pad = (n) => String(n).padStart(2, '0');
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            return `${pad(d.getDate())} ${months[d.getMonth()]} ${d.getFullYear()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
+
+        // Cek Urgensi Deadline (< 4 jam menuju deadline atau lewat deadline)
+        function getDeadlineStatus(deadlineIso, prodStatus) {
+            if (prodStatus === 'Siap Diambil') {
+                return { isUrgent: false, label: 'Selesai', colorClass: 'text-emerald-700 bg-emerald-50 border-emerald-200' };
+            }
+            const now = Date.now();
+            const target = new Date(deadlineIso).getTime();
+            const diffHours = (target - now) / (1000 * 3600);
+
+            if (diffHours < 0) {
+                const lateHours = Math.abs(Math.round(diffHours));
+                return {
+                    isUrgent: true,
+                    label: `Terlambat ${lateHours < 1 ? '< 1 jam' : lateHours + ' jam'}`,
+                    colorClass: 'text-white bg-[#E10600] border-[#E10600] animate-pulse'
+                };
+            } else if (diffHours <= 4) {
+                const mins = Math.max(1, Math.round(diffHours * 60));
+                const text = mins >= 60 ? `Sisa ${diffHours.toFixed(1)} jam` : `Sisa ${mins} mnt`;
+                return {
+                    isUrgent: true,
+                    label: `URGENT (${text})`,
+                    colorClass: 'text-[#E10600] bg-red-50 border-[#E10600]/50'
+                };
+            } else if (diffHours <= 12) {
+                return {
+                    isUrgent: false,
+                    label: `Sisa ${Math.round(diffHours)} jam`,
+                    colorClass: 'text-amber-700 bg-amber-50 border-amber-200'
+                };
+            } else {
+                const days = Math.floor(diffHours / 24);
+                return {
+                    isUrgent: false,
+                    label: days >= 1 ? `${days} hari lagi` : `Sisa ${Math.round(diffHours)} jam`,
+                    colorClass: 'text-[#00468C] bg-blue-50 border-blue-200'
+                };
+            }
+        }
+
+        // Render Semua Komponen
+        function renderAll() {
+            updateDashboardStats();
+            renderOrders();
+        }
+
+        // Update Angka Dashboard
+        function updateDashboardStats() {
+            const total = orders.length;
+            const prepress = orders.filter(o => o.productionStatus === 'Menunggu Desain').length;
+            const production = orders.filter(o => ['Siap Cetak', 'Proses Cetak', 'Finishing'].includes(o.productionStatus)).length;
+            const ready = orders.filter(o => o.productionStatus === 'Siap Diambil').length;
+            const urgent = orders.filter(o => getDeadlineStatus(o.deadline, o.productionStatus).isUrgent).length;
+
+            document.getElementById('stat-total').textContent = total;
+            document.getElementById('stat-prepress').textContent = prepress;
+            document.getElementById('stat-production').textContent = production;
+            document.getElementById('stat-ready').textContent = ready;
+            document.getElementById('stat-urgent').textContent = urgent;
+        }
+
+        // Setup Filter Tabs
+        function setupFilterListeners() {
+            const tabs = document.querySelectorAll('.filter-tab');
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    tabs.forEach(t => {
+                        t.classList.remove('bg-[#FF4D00]', 'text-white', 'font-semibold', 'shadow-sm');
+                        t.classList.add('bg-slate-100', 'text-[#070B34]', 'font-medium');
+                    });
+                    tab.classList.remove('bg-slate-100', 'text-[#070B34]', 'font-medium');
+                    tab.classList.add('bg-[#FF4D00]', 'text-white', 'font-semibold', 'shadow-sm');
+
+                    currentStatusFilter = tab.getAttribute('data-status');
+                    renderOrders();
+                });
+            });
+        }
+
+        // Render Daftar Kartu SPK
+        function renderOrders() {
+            const container = document.getElementById('orders-container');
+            const emptyState = document.getElementById('empty-state');
+            const searchQuery = document.getElementById('search-input').value.toLowerCase().trim();
+            const machineFilter = document.getElementById('machine-filter').value;
+
+            let filtered = orders.filter(order => {
+                if (currentStatusFilter !== 'ALL' && order.productionStatus !== currentStatusFilter) {
+                    return false;
+                }
+                if (machineFilter !== 'ALL') {
+                    const hasMachine = order.items.some(item => item.machine === machineFilter);
+                    if (!hasMachine) return false;
+                }
+                if (searchQuery) {
+                    const inSpk = order.spkNumber.toLowerCase().includes(searchQuery);
+                    const inCust = order.customerName.toLowerCase().includes(searchQuery);
+                    const inFile = order.items.some(it =>
+                        it.fileName.toLowerCase().includes(searchQuery) ||
+                        it.material.toLowerCase().includes(searchQuery)
+                    );
+                    if (!inSpk && !inCust && !inFile) return false;
+                }
+                return true;
+            });
+
+            filtered.sort((a, b) => {
+                if (a.productionStatus === 'Siap Diambil' && b.productionStatus !== 'Siap Diambil') return 1;
+                if (a.productionStatus !== 'Siap Diambil' && b.productionStatus === 'Siap Diambil') return -1;
+                return new Date(a.deadline) - new Date(b.deadline);
+            });
+
+            if (filtered.length === 0) {
+                container.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+
+            container.innerHTML = filtered.map(order => {
+                const statusCfg = STATUS_CONFIG[order.productionStatus] || STATUS_CONFIG['Menunggu Desain'];
+                const payCfg = PAYMENT_CONFIG[order.paymentStatus] || PAYMENT_CONFIG['Belum Bayar'];
+                const deadlineInfo = getDeadlineStatus(order.deadline, order.productionStatus);
+
+                const cardBorder = deadlineInfo.isUrgent
+                    ? 'border-[#E10600] ring-2 ring-[#E10600]/20'
+                    : 'border-slate-200/90';
+
+                const itemsHtml = order.items.map((item, idx) => `
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="text-[11px] font-bold px-1.5 py-0.5 rounded bg-[#00468C] text-white shrink-0">#${idx + 1}</span>
+                                <p class="text-xs font-bold text-[#070B34] truncate" title="${escapeHtml(item.fileName)}">${escapeHtml(item.fileName)}</p>
+                            </div>
+                            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-blue-50 text-[#00468C] border border-blue-200 shrink-0">
+                                ${escapeHtml(item.machine)}
+                            </span>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600">
+                            <span><strong class="text-[#070B34]">${escapeHtml(item.category)}</strong> • ${escapeHtml(item.material)}</span>
+                            <span>Uk: <strong class="text-[#070B34]">${escapeHtml(item.size)}</strong></span>
+                            <span>Qty: <strong class="text-[#FF4D00] font-bold">${item.qty}</strong></span>
+                        </div>
+                        <div class="text-[11px] text-slate-600 flex items-center gap-1">
+                            <i class="ph ph-scissors text-[#00468C]"></i>
+                            <span>Finishing: <strong class="text-[#070B34]">${escapeHtml(item.finishing)}</strong></span>
+                        </div>
+                        ${item.itemNotes ? `<p class="text-[11px] text-[#00468C] bg-blue-50/70 px-2 py-1 rounded border border-blue-200/50 italic">"${escapeHtml(item.itemNotes)}"</p>` : ''}
+                    </div>
+                `).join('');
+
+                return `
+                <article class="bg-white rounded-2xl border ${cardBorder} shadow-sm hover:shadow-md transition flex flex-col justify-between overflow-hidden">
+                    <div>
+                        <div class="p-4 border-b border-slate-100 flex items-start justify-between gap-2">
+                            <div>
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-mono-code text-xs font-bold text-[#00468C] bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
+                                        ${escapeHtml(order.spkNumber)}
+                                    </span>
+                                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border ${payCfg}">
+                                        ${escapeHtml(order.paymentStatus)}
+                                    </span>
+                                </div>
+                                <h3 class="font-bold text-[#070B34] text-base mt-1.5 leading-snug">${escapeHtml(order.customerName)}</h3>
+                                <div class="flex items-center gap-3 text-xs text-slate-500 mt-0.5">
+                                    <a href="https://wa.me/${formatWaNumber(order.customerWa)}" target="_blank" class="hover:text-emerald-600 flex items-center gap-1 transition">
+                                        <i class="ph-bold ph-whatsapp-logo text-emerald-500"></i>
+                                        <span>${escapeHtml(order.customerWa)}</span>
+                                    </a>
+                                    <span>•</span>
+                                    <span>CS: ${escapeHtml(order.csName || '-')}</span>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-1">
+                                <button type="button" onclick="editOrder('${order.id}')" title="Edit SPK" class="p-1.5 rounded-lg text-slate-400 hover:text-[#00468C] hover:bg-blue-50 transition">
+                                    <i class="ph-bold ph-pencil-simple text-base"></i>
+                                </button>
+                                <button type="button" onclick="deleteOrder('${order.id}')" title="Hapus SPK" class="p-1.5 rounded-lg text-slate-400 hover:text-[#E10600] hover:bg-red-50 transition">
+                                    <i class="ph-bold ph-trash text-base"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="px-4 py-2 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between text-xs">
+                            <div class="flex items-center gap-1.5 text-slate-600">
+                                <i class="ph-bold ph-clock text-[#FF4D00]"></i>
+                                <span>Deadline: <strong>${formatDisplayDateTime(order.deadline)}</strong></span>
+                            </div>
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${deadlineInfo.colorClass}">
+                                ${deadlineInfo.label}
+                            </span>
+                        </div>
+
+                        <div class="p-4 space-y-2.5">
+                            ${itemsHtml}
+
+                            ${order.generalNotes ? `
+                                <div class="text-xs text-slate-700 bg-orange-50/70 border border-orange-200/70 p-2.5 rounded-xl flex items-start gap-2">
+                                    <i class="ph-bold ph-info text-[#FF4D00] mt-0.5 shrink-0"></i>
+                                    <span>${escapeHtml(order.generalNotes)}</span>
+                                </div>
+                            ` : ''}
+                        </div>
+                    </div>
+
+                    <div class="p-4 pt-3 border-t border-slate-100 bg-slate-50/60 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="text-[11px] font-semibold text-[#00468C] uppercase">Status:</label>
+                            <select onchange="changeOrderStatus('${order.id}', this.value)" class="flex-1 text-xs font-bold px-2.5 py-1.5 rounded-lg border cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#FF4D00] ${statusCfg.badge}">
+                                <option value="Menunggu Desain" ${order.productionStatus === 'Menunggu Desain' ? 'selected' : ''}>1. Menunggu Desain / Pra-cetak</option>
+                                <option value="Siap Cetak" ${order.productionStatus === 'Siap Cetak' ? 'selected' : ''}>2. Siap Cetak</option>
+                                <option value="Proses Cetak" ${order.productionStatus === 'Proses Cetak' ? 'selected' : ''}>3. Proses Cetak</option>
+                                <option value="Finishing" ${order.productionStatus === 'Finishing' ? 'selected' : ''}>4. Finishing</option>
+                                <option value="Siap Diambil" ${order.productionStatus === 'Siap Diambil' ? 'selected' : ''}>5. Selesai / Siap Diambil</option>
+                            </select>
+                        </div>
+
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="openPrintModal('${order.id}')" class="flex-1 py-2 px-3 rounded-xl bg-[#070B34] hover:bg-[#00468C] text-white text-xs font-semibold transition flex items-center justify-center gap-1.5 shadow-sm">
+                                <i class="ph-bold ph-printer text-sm text-[#FF4D00]"></i>
+                                <span>Cetak SPK</span>
+                            </button>
+
+                            ${statusCfg.next ? `
+                                <button type="button" onclick="changeOrderStatus('${order.id}', '${statusCfg.next}')" class="flex-1 py-2 px-3 rounded-xl bg-[#FF4D00] hover:bg-[#E64500] text-white text-xs font-semibold transition flex items-center justify-center gap-1 shadow-sm" title="Lanjutkan ke tahap berikutnya">
+                                    <span class="truncate">${statusCfg.nextLabel}</span>
+                                    <i class="ph-bold ph-arrow-right shrink-0"></i>
+                                </button>
+                            ` : `
+                                <span class="flex-1 py-2 px-3 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1">
+                                    <i class="ph-bold ph-check-circle"></i> Selesai
+                                </span>
+                            `}
+                        </div>
+                    </div>
+                </article>
+                `;
+            }).join('');
+        }
+
+        // Ubah Status Produksi Langsung dari Kartu
+        function changeOrderStatus(orderId, newStatus) {
+            const idx = orders.findIndex(o => o.id === orderId);
+            if (idx !== -1) {
+                orders[idx].productionStatus = newStatus;
+                saveOrdersToStorage();
+                renderAll();
+                showToast(`Status ${orders[idx].spkNumber} diubah menjadi "${newStatus}"`, 'success');
+            }
+        }
+
+        // Hapus Order (tanpa menggunakan confirm() bawaan browser)
+        let pendingDeleteId = null;
+        function deleteOrder(orderId) {
+            const ord = orders.find(o => o.id === orderId);
+            if (!ord) return;
+
+            if (pendingDeleteId === orderId) {
+                orders = orders.filter(o => o.id !== orderId);
+                pendingDeleteId = null;
+                saveOrdersToStorage();
+                renderAll();
+                showToast(`SPK ${ord.spkNumber} telah dihapus.`, 'info');
+            } else {
+                pendingDeleteId = orderId;
+                showToast(`Klik ikon hapus sekali lagi pada ${ord.spkNumber} untuk mengonfirmasi penghapusan.`, 'warning');
+                setTimeout(() => {
+                    if (pendingDeleteId === orderId) pendingDeleteId = null;
+                }, 4000);
+            }
+        }
+
+        // =====================================================================
+        // LOGIKA FORM MODAL INPUT / EDIT SPK
+        // =====================================================================
+        function openNewOrderModal() {
+            document.getElementById('spk-form').reset();
+            document.getElementById('edit-order-id').value = '';
+            document.getElementById('modal-form-title').textContent = 'Buat Surat Perintah Kerja (SPK) Baru';
+            document.getElementById('input-spk-number').value = generateNextSPKNumber();
+            document.getElementById('input-deadline').value = getRelativeISO(4);
+
+            const itemsList = document.getElementById('items-form-list');
+            itemsList.innerHTML = '';
+            addItemRow();
+
+            document.getElementById('order-modal').classList.remove('hidden');
+        }
+
+        function editOrder(orderId) {
+            const ord = orders.find(o => o.id === orderId);
+            if (!ord) return;
+
+            document.getElementById('edit-order-id').value = ord.id;
+            document.getElementById('modal-form-title').textContent = `Edit SPK: ${ord.spkNumber}`;
+            document.getElementById('input-spk-number').value = ord.spkNumber;
+            document.getElementById('input-customer-name').value = ord.customerName;
+            document.getElementById('input-customer-wa').value = ord.customerWa;
+            document.getElementById('input-deadline').value = ord.deadline;
+            document.getElementById('input-payment-status').value = ord.paymentStatus;
+            document.getElementById('input-production-status').value = ord.productionStatus;
+            document.getElementById('input-cs-name').value = ord.csName || 'Admin CS';
+            document.getElementById('input-general-notes').value = ord.generalNotes || '';
+
+            const itemsList = document.getElementById('items-form-list');
+            itemsList.innerHTML = '';
+            ord.items.forEach(item => addItemRow(item));
+
+            document.getElementById('order-modal').classList.remove('hidden');
+        }
+
+        function closeOrderModal() {
+            document.getElementById('order-modal').classList.add('hidden');
+        }
+
+        function addItemRow(data = null) {
+            const container = document.getElementById('items-form-list');
+            const itemIndex = container.children.length + 1;
+
+            const div = document.createElement('div');
+            div.className = 'item-form-card p-4 rounded-xl bg-white border border-slate-200 shadow-sm space-y-3 relative';
+
+            div.innerHTML = `
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span class="item-badge text-xs font-bold text-[#00468C] bg-blue-50 px-2.5 py-0.5 rounded-md">
+                        Item Cetakan #${itemIndex}
+                    </span>
+                    <button type="button" onclick="removeItemRow(this)" class="text-xs text-[#E10600] hover:underline font-medium flex items-center gap-1">
+                        <i class="ph-bold ph-trash"></i> Hapus Baris
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="sm:col-span-2">
+                        <label class="block text-[11px] font-semibold text-[#070B34] mb-1">Nama File Desain <span class="text-[#E10600]">*</span></label>
+                        <input type="text" name="fileName" required value="${data ? escapeHtml(data.fileName) : ''}" placeholder="Contoh: Spanduk_Promo_3x1m_FINAL.pdf" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-[#FF4D00] focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-semibold text-[#070B34] mb-1">Jenis Produk</label>
+                        <select name="category" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#FF4D00] focus:outline-none">
+                            ${['Banner/Spanduk', 'Sticker', 'Brosur/Flyer', 'Kartu Nama', 'Kemasan/Box', 'Poster/Art Print', 'Buku/Katalog', 'Lainnya'].map(cat =>
+                                `<option value="${cat}" ${data && data.category === cat ? 'selected' : ''}>${cat}</option>`
+                            ).join('')}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-semibold text-[#070B34] mb-1">Mesin Cetak</label>
+                        <select name="machine" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-[#FF4D00] focus:outline-none">
+                            ${['Digital A3+', 'Outdoor', 'Indoor', 'Offset'].map(m =>
+                                `<option value="${m}" ${data && data.machine === m ? 'selected' : ''}>${m}</option>`
+                            ).join('')}
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-semibold text-[#070B34] mb-1">Bahan / Media Cetak <span class="text-[#E10600]">*</span></label>
+                        <input type="text" name="material" list="material-suggestions" required value="${data ? escapeHtml(data.material) : ''}" placeholder="Pilih / ketik bahan..." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-[#FF4D00] focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-semibold text-[#070B34] mb-1">Ukuran (P x L / Standar) <span class="text-[#E10600]">*</span></label>
+                        <input type="text" name="size" required value="${data ? escapeHtml(data.size) : ''}" placeholder="Contoh: 300 x 100 cm / A3+" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-[#FF4D00] focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-semibold text-[#070B34] mb-1">Jumlah Cetak <span class="text-[#E10600]">*</span></label>
+                        <input type="number" name="qty" min="1" required value="${data ? data.qty : 1}" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-[#FF4D00] focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-semibold text-[#070B34] mb-1">Finishing</label>
+                        <input type="text" name="finishing" list="finishing-suggestions" value="${data ? escapeHtml(data.finishing) : 'Tanpa Finishing'}" placeholder="Pilih / ketik finishing..." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-[#FF4D00] focus:outline-none">
+                    </div>
+
+                    <div class="sm:col-span-2 lg:col-span-4">
+                        <label class="block text-[11px] font-semibold text-[#070B34] mb-1">Catatan Item (Opsional)</label>
+                        <input type="text" name="itemNotes" value="${data ? escapeHtml(data.itemNotes || '') : ''}" placeholder="Contoh: Mata ayam 4 sudut saja, lebihkan bleed 3cm, potong pas..." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-[#FF4D00] focus:outline-none">
+                    </div>
+                </div>
+            `;
+
+            container.appendChild(div);
+            renumberItemBadges();
+        }
+
+        function removeItemRow(btn) {
+            const container = document.getElementById('items-form-list');
+            if (container.children.length <= 1) {
+                showToast('Minimal harus ada 1 item cetakan dalam satu SPK.', 'warning');
+                return;
+            }
+            btn.closest('.item-form-card').remove();
+            renumberItemBadges();
+        }
+
+        function renumberItemBadges() {
+            const badges = document.querySelectorAll('#items-form-list .item-badge');
+            badges.forEach((b, idx) => {
+                b.textContent = `Item Cetakan #${idx + 1}`;
+            });
+        }
+
+        function saveSPKOrder(event) {
+            event.preventDefault();
+
+            const editId = document.getElementById('edit-order-id').value;
+            const spkNumber = document.getElementById('input-spk-number').value.trim();
+            const customerName = document.getElementById('input-customer-name').value.trim();
+            const customerWa = document.getElementById('input-customer-wa').value.trim();
+            const deadline = document.getElementById('input-deadline').value;
+            const paymentStatus = document.getElementById('input-payment-status').value;
+            const productionStatus = document.getElementById('input-production-status').value;
+            const csName = document.getElementById('input-cs-name').value.trim();
+            const generalNotes = document.getElementById('input-general-notes').value.trim();
+
+            const itemCards = document.querySelectorAll('#items-form-list .item-form-card');
+            const items = Array.from(itemCards).map(card => ({
+                fileName: card.querySelector('[name="fileName"]').value.trim(),
+                category: card.querySelector('[name="category"]').value,
+                machine: card.querySelector('[name="machine"]').value,
+                material: card.querySelector('[name="material"]').value.trim(),
+                size: card.querySelector('[name="size"]').value.trim(),
+                qty: parseInt(card.querySelector('[name="qty"]').value, 10) || 1,
+                finishing: card.querySelector('[name="finishing"]').value.trim() || 'Tanpa Finishing',
+                itemNotes: card.querySelector('[name="itemNotes"]').value.trim()
+            }));
+
+            if (editId) {
+                const idx = orders.findIndex(o => o.id === editId);
+                if (idx !== -1) {
+                    orders[idx] = {
+                        ...orders[idx],
+                        customerName,
+                        customerWa,
+                        deadline,
+                        paymentStatus,
+                        productionStatus,
+                        csName,
+                        generalNotes,
+                        items
+                    };
+                    showToast(`Perubahan pada ${spkNumber} berhasil disimpan!`, 'success');
+                }
+            } else {
+                const newOrder = {
+                    id: 'ord-' + Date.now(),
+                    spkNumber,
+                    customerName,
+                    customerWa,
+                    createdAt: new Date().toISOString(),
+                    deadline,
+                    paymentStatus,
+                    productionStatus,
+                    csName,
+                    generalNotes,
+                    items
+                };
+                orders.unshift(newOrder);
+                showToast(`SPK baru ${spkNumber} berhasil ditambahkan ke antrean!`, 'success');
+            }
+
+            saveOrdersToStorage();
+            closeOrderModal();
+            renderAll();
+        }
+
+        // =====================================================================
+        // LOGIKA MODAL PRINT & STRUK / LEMBAR SPK
+        // =====================================================================
+        let activePrintOrderId = null;
+
+        function openPrintModal(orderId) {
+            activePrintOrderId = orderId;
+            renderPrintDocument();
+            document.getElementById('print-modal').classList.remove('hidden');
+        }
+
+        function closePrintModal() {
+            document.getElementById('print-modal').classList.add('hidden');
+            activePrintOrderId = null;
+        }
+
+        function setPrintFormat(format) {
+            currentPrintFormat = format;
+            const printArea = document.getElementById('print-area');
+            const btnA4 = document.getElementById('btn-format-a4');
+            const btnThermal = document.getElementById('btn-format-thermal');
+
+            if (format === 'thermal') {
+                printArea.classList.remove('print-format-a4');
+                printArea.classList.add('print-format-thermal');
+
+                btnThermal.classList.add('bg-[#FF4D00]', 'text-white', 'shadow-sm');
+                btnThermal.classList.remove('text-[#070B34]', 'hover:bg-orange-50');
+
+                btnA4.classList.remove('bg-[#FF4D00]', 'text-white', 'shadow-sm');
+                btnA4.classList.add('text-[#070B34]', 'hover:bg-orange-50');
+            } else {
+                printArea.classList.remove('print-format-thermal');
+                printArea.classList.add('print-format-a4');
+
+                btnA4.classList.add('bg-[#FF4D00]', 'text-white', 'shadow-sm');
+                btnA4.classList.remove('text-[#070B34]', 'hover:bg-orange-50');
+
+                btnThermal.classList.remove('bg-[#FF4D00]', 'text-white', 'shadow-sm');
+                btnThermal.classList.add('text-[#070B34]', 'hover:bg-orange-50');
+            }
+            renderPrintDocument();
+        }
+
+        function renderPrintDocument() {
+            const ord = orders.find(o => o.id === activePrintOrderId);
+            if (!ord) return;
+
+            const printArea = document.getElementById('print-area');
+            const isThermal = currentPrintFormat === 'thermal';
+
+            const itemsHtml = ord.items.map((item, i) => {
+                if (isThermal) {
+                    return `
+                        <div class="border-b border-dashed border-slate-400 py-2">
+                            <div class="font-bold">#${i + 1}. ${escapeHtml(item.fileName)}</div>
+                            <div>Produk: ${escapeHtml(item.category)} (${escapeHtml(item.machine)})</div>
+                            <div>Bahan: <strong>${escapeHtml(item.material)}</strong></div>
+                            <div>Ukuran: <strong>${escapeHtml(item.size)}</strong> | Qty: <strong>${item.qty}</strong></div>
+                            <div>Finishing: <strong>${escapeHtml(item.finishing)}</strong></div>
+                            ${item.itemNotes ? `<div class="italic mt-0.5">*Cat: ${escapeHtml(item.itemNotes)}</div>` : ''}
+                        </div>
+                    `;
+                } else {
+                    return `
+                        <tr class="border-b border-slate-300">
+                            <td class="py-2.5 px-3 text-center font-bold border-r border-slate-300 align-top">${i + 1}</td>
+                            <td class="py-2.5 px-3 border-r border-slate-300 align-top">
+                                <div class="font-bold text-[#070B34] break-all">${escapeHtml(item.fileName)}</div>
+                                <div class="text-xs text-slate-600 mt-0.5">Produk: ${escapeHtml(item.category)}</div>
+                                ${item.itemNotes ? `<div class="text-xs font-medium text-[#00468C] mt-1">Catatan: ${escapeHtml(item.itemNotes)}</div>` : ''}
+                            </td>
+                            <td class="py-2.5 px-3 border-r border-slate-300 align-top">
+                                <div class="font-semibold">${escapeHtml(item.material)}</div>
+                                <div class="text-[11px] font-bold uppercase tracking-wide mt-0.5 inline-block px-1.5 py-0.5 border border-[#00468C] text-[#00468C] rounded">Mesin: ${escapeHtml(item.machine)}</div>
+                            </td>
+                            <td class="py-2.5 px-3 text-center font-semibold border-r border-slate-300 align-top">${escapeHtml(item.size)}</td>
+                            <td class="py-2.5 px-3 text-center font-extrabold text-base border-r border-slate-300 align-top">${item.qty}</td>
+                            <td class="py-2.5 px-3 font-medium align-top">${escapeHtml(item.finishing)}</td>
+                        </tr>
+                    `;
+                }
+            }).join('');
+
+            if (isThermal) {
+                printArea.innerHTML = `
+                    <div class="text-center border-b-2 border-[#070B34] pb-2 mb-2">
+                        <img src="${activeLogoSrc}" alt="OKEPRINT CIBUBUR" onerror="handleLogoError(this)" class="print-logo-img h-11 w-auto object-contain mx-auto mb-1 rounded">
+                        <h1 class="font-extrabold tracking-tight uppercase text-[#070B34]">OKEPRINT CIBUBUR</h1>
+                        <p class="text-[9.5px] text-slate-700 leading-tight">Jl. Alternatif Cibubur No.34, RT.001/RW.010, Jatikarya, Kec. Jatisampurna, Kota Bks, Jawa Barat 17435</p>
+                        <p class="text-[9.5px] font-bold text-[#00468C]">Telp: 0811-1941-111</p>
+                        <div class="mt-1.5 py-0.5 bg-[#070B34] text-white font-bold tracking-wider">
+                            SURAT PERINTAH KERJA
+                        </div>
+                    </div>
+
+                    <div class="space-y-1 border-b border-dashed border-slate-400 pb-2 mb-2">
+                        <div class="flex justify-between">
+                            <span>No. SPK:</span>
+                            <strong class="font-mono-code">${escapeHtml(ord.spkNumber)}</strong>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>Pelanggan:</span>
+                            <strong>${escapeHtml(ord.customerName)}</strong>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>No. WA:</span>
+                            <span>${escapeHtml(ord.customerWa)}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>Masuk:</span>
+                            <span>${formatDisplayDateTime(ord.createdAt)}</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>DEADLINE:</span>
+                            <strong class="underline text-[#E10600]">${formatDisplayDateTime(ord.deadline)}</strong>
+                        </div>
+                        <div class="flex justify-between">
+                            <span>Pembayaran:</span>
+                            <strong class="uppercase">[ ${escapeHtml(ord.paymentStatus)} ]</strong>
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <div class="font-bold uppercase border-b border-[#070B34] pb-1">Detail Item (${ord.items.length}):</div>
+                        ${itemsHtml}
+                    </div>
+
+                    ${ord.generalNotes ? `
+                        <div class="border border-[#070B34] p-1.5 mb-2 text-[10px]">
+                            <strong>CATATAN ORDER:</strong> ${escapeHtml(ord.generalNotes)}
+                        </div>
+                    ` : ''}
+
+                    <div class="border-t border-[#070B34] pt-2 mt-2">
+                        <div class="font-bold text-center mb-1.5 uppercase">Checklist QC & Produksi</div>
+                        <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+                            <div class="border border-[#070B34] p-1.5 flex items-center gap-1.5">
+                                <span class="inline-block w-3.5 h-3.5 border border-[#070B34]"></span>
+                                <span>1. DESAIN / ACC</span>
+                            </div>
+                            <div class="border border-[#070B34] p-1.5 flex items-center gap-1.5">
+                                <span class="inline-block w-3.5 h-3.5 border border-[#070B34]"></span>
+                                <span>2. OP. CETAK</span>
+                            </div>
+                            <div class="border border-[#070B34] p-1.5 flex items-center gap-1.5">
+                                <span class="inline-block w-3.5 h-3.5 border border-[#070B34]"></span>
+                                <span>3. FINISHING</span>
+                            </div>
+                            <div class="border border-[#070B34] p-1.5 flex items-center gap-1.5">
+                                <span class="inline-block w-3.5 h-3.5 border border-[#070B34]"></span>
+                                <span>4. PENGAMBILAN</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="text-center text-[9px] text-slate-600 mt-3 pt-2 border-t border-dashed border-slate-400">
+                        Dicetak: ${formatDisplayDateTime(new Date().toISOString())} • CS: ${escapeHtml(ord.csName || '-')}
+                    </div>
+                `;
+            } else {
+                printArea.innerHTML = `
+                    <!-- Kop Dokumen SPK -->
+                    <div class="flex items-start justify-between border-b-2 border-[#070B34] pb-4 mb-4 gap-4">
+                        <div class="flex items-start gap-3.5">
+                            <img src="${activeLogoSrc}" alt="OKEPRINT CIBUBUR" onerror="handleLogoError(this)" class="h-16 w-auto object-contain rounded border border-[#FF4D00] shrink-0">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2 py-0.5 bg-[#FF4D00] text-white text-[10px] font-bold tracking-widest uppercase rounded">SURAT PERINTAH KERJA</span>
+                                    <span class="text-xs font-bold text-[#00468C]">OKEPRINT CIBUBUR</span>
+                                </div>
+                                <h1 class="text-xl font-extrabold tracking-tight text-[#070B34] mt-1">OKEPRINT CIBUBUR</h1>
+                                <p class="text-[11px] text-slate-700 leading-snug max-w-md">Jl. Alternatif Cibubur No.34, RT.001/RW.010, Jatikarya, Kec. Jatisampurna, Kota Bks, Jawa Barat 17435</p>
+                                <p class="text-xs font-bold text-[#00468C] mt-0.5">Telp: 0811-1941-111</p>
+                            </div>
+                        </div>
+
+                        <div class="text-right shrink-0">
+                            <div class="text-[10px] font-bold text-slate-500 uppercase">Nomor SPK</div>
+                            <div class="font-mono-code text-lg font-extrabold text-[#00468C] border-2 border-[#070B34] px-3 py-1 rounded mt-0.5 bg-orange-50/40">
+                                ${escapeHtml(ord.spkNumber)}
+                            </div>
+                            <div class="mt-1.5 text-xs font-bold uppercase px-2 py-0.5 border border-[#070B34] inline-block rounded">
+                                Bayar: ${escapeHtml(ord.paymentStatus)}
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Informasi Pelanggan & Waktu -->
+                    <div class="grid grid-cols-2 gap-4 mb-5 text-xs border border-slate-300 rounded-lg p-3.5 bg-slate-50/60">
+                        <div class="space-y-1.5">
+                            <div class="flex">
+                                <span class="w-28 text-slate-600 font-medium">Pelanggan</span>
+                                <span class="font-bold text-[#070B34]">: ${escapeHtml(ord.customerName)}</span>
+                            </div>
+                            <div class="flex">
+                                <span class="w-28 text-slate-600 font-medium">No. WhatsApp</span>
+                                <span class="font-semibold text-slate-800">: ${escapeHtml(ord.customerWa)}</span>
+                            </div>
+                            <div class="flex">
+                                <span class="w-28 text-slate-600 font-medium">Penerima (CS)</span>
+                                <span class="text-slate-800">: ${escapeHtml(ord.csName || '-')}</span>
+                            </div>
+                        </div>
+                        <div class="space-y-1.5">
+                            <div class="flex">
+                                <span class="w-28 text-slate-600 font-medium">Waktu Masuk</span>
+                                <span class="text-slate-800">: ${formatDisplayDateTime(ord.createdAt)}</span>
+                            </div>
+                            <div class="flex">
+                                <span class="w-28 text-slate-600 font-medium">DEADLINE</span>
+                                <span class="font-extrabold text-[#E10600] underline">: ${formatDisplayDateTime(ord.deadline)}</span>
+                            </div>
+                            <div class="flex">
+                                <span class="w-28 text-slate-600 font-medium">Tahap Terkini</span>
+                                <span class="font-bold uppercase text-[#00468C]">: ${escapeHtml(ord.productionStatus)}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tabel Spesifikasi Item Cetakan -->
+                    <div class="mb-4">
+                        <h2 class="text-xs font-bold uppercase tracking-wider text-[#00468C] mb-2">Daftar Item Cetakan (${ord.items.length} Item)</h2>
+                        <table class="w-full text-xs border-collapse border border-slate-400">
+                            <thead>
+                                <tr class="bg-[#070B34] text-white text-left">
+                                    <th class="py-2 px-3 text-center w-10 border-r border-slate-700">No</th>
+                                    <th class="py-2 px-3 border-r border-slate-700">File & Catatan Item</th>
+                                    <th class="py-2 px-3 border-r border-slate-700">Bahan & Mesin</th>
+                                    <th class="py-2 px-3 text-center border-r border-slate-700">Ukuran</th>
+                                    <th class="py-2 px-3 text-center border-r border-slate-700">Qty</th>
+                                    <th class="py-2 px-3">Finishing</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                ${itemsHtml}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Catatan Order -->
+                    <div class="border border-slate-400 rounded-lg p-3 mb-5 bg-orange-50/40 text-xs">
+                        <span class="font-bold uppercase text-[#00468C]">Catatan Order / Instruksi Produksi:</span>
+                        <p class="mt-1 text-[#070B34]">${ord.generalNotes ? escapeHtml(ord.generalNotes) : 'Tidak ada catatan tambahan. Pastikan hasil cetak sesuai spesifikasi & ukuran.'}</p>
+                    </div>
+
+                    <!-- Checklist QC & Kolom Paraf Produksi / Pengambilan -->
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-[#00468C] mb-2">Checklist QC & Paraf Produksi / Pengambilan</h3>
+                        <div class="grid grid-cols-4 gap-3 text-xs">
+                            <div class="border-2 border-[#070B34] rounded-lg p-3 flex flex-col justify-between h-24">
+                                <div class="flex items-center justify-between font-bold border-b border-slate-300 pb-1">
+                                    <span>1. PRA-CETAK</span>
+                                    <span class="w-4 h-4 border-2 border-[#070B34] inline-block"></span>
+                                </div>
+                                <div class="text-[10px] text-slate-600">Cek file, ukuran & ACC</div>
+                                <div class="text-[10px] font-semibold text-[#070B34] pt-2 border-t border-dashed border-slate-400">Paraf Desain:</div>
+                            </div>
+
+                            <div class="border-2 border-[#070B34] rounded-lg p-3 flex flex-col justify-between h-24">
+                                <div class="flex items-center justify-between font-bold border-b border-slate-300 pb-1">
+                                    <span>2. OP. CETAK</span>
+                                    <span class="w-4 h-4 border-2 border-[#070B34] inline-block"></span>
+                                </div>
+                                <div class="text-[10px] text-slate-600">Cek bahan, warna & qty</div>
+                                <div class="text-[10px] font-semibold text-[#070B34] pt-2 border-t border-dashed border-slate-400">Paraf Operator:</div>
+                            </div>
+
+                            <div class="border-2 border-[#070B34] rounded-lg p-3 flex flex-col justify-between h-24">
+                                <div class="flex items-center justify-between font-bold border-b border-slate-300 pb-1">
+                                    <span>3. FINISHING</span>
+                                    <span class="w-4 h-4 border-2 border-[#070B34] inline-block"></span>
+                                </div>
+                                <div class="text-[10px] text-slate-600">Potong, laminasi, mata ayam</div>
+                                <div class="text-[10px] font-semibold text-[#070B34] pt-2 border-t border-dashed border-slate-400">Paraf Finishing:</div>
+                            </div>
+
+                            <div class="border-2 border-[#070B34] rounded-lg p-3 flex flex-col justify-between h-24">
+                                <div class="flex items-center justify-between font-bold border-b border-slate-300 pb-1">
+                                    <span>4. PENGAMBILAN</span>
+                                    <span class="w-4 h-4 border-2 border-[#070B34] inline-block"></span>
+                                </div>
+                                <div class="text-[10px] text-slate-600">QC akhir & pelunasan</div>
+                                <div class="text-[10px] font-semibold text-[#070B34] pt-2 border-t border-dashed border-slate-400">Paraf Kasir/Penerima:</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 pt-2 border-t border-slate-200 flex justify-between text-[10px] text-slate-600">
+                        <span>OKEPRINT CIBUBUR • Telp: 0811-1941-111</span>
+                        <span>Dicetak pada: ${formatDisplayDateTime(new Date().toISOString())}</span>
+                    </div>
+                `;
+            }
+        }
+
+        // =====================================================================
+        // HELPER UTILITIES
+        // =====================================================================
+        function escapeHtml(text) {
+            if (text === null || text === undefined) return '';
+            return String(text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function formatWaNumber(wa) {
+            let clean = String(wa).replace(/\D/g, '');
+            if (clean.startsWith('0')) {
+                clean = '62' + clean.slice(1);
+            }
+            return clean;
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+
+            const styles = {
+                success: 'bg-[#070B34] text-white border-[#FF4D00]',
+                warning: 'bg-[#E10600] text-white border-white',
+                info: 'bg-[#00468C] text-white border-[#FF4D00]'
+            };
+
+            const icons = {
+                success: 'ph-check-circle text-[#FF4D00]',
+                warning: 'ph-warning text-white',
+                info: 'ph-info text-orange-300'
+            };
+
+            toast.className = `flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl border-l-4 text-xs sm:text-sm font-medium transition-all duration-300 transform translate-y-2 opacity-0 ${styles[type] || styles.success}`;
+            toast.innerHTML = `
+                <i class="ph-bold ${icons[type] || icons.success} text-lg shrink-0"></i>
+                <span>${escapeHtml(message)}</span>
+            `;
+
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+    </script>
+
+    <!-- Datalist Rekomendasi Bahan & Finishing Percetakan -->
+    <datalist id="material-suggestions">
+        <option value="Flexi China 280gr">
+        <option value="Flexi Korea 440gr">
+        <option value="Flexi Backlit / Jerman 510gr">
+        <option value="Albatros">
+        <option value="Sticker Vinyl Glossy">
+        <option value="Sticker Vinyl Matte">
+        <option value="Sticker Vinyl Transparan">
+        <option value="Sticker Chromo">
+        <option value="Art Paper 120gr">
+        <option value="Art Paper 150gr">
+        <option value="Art Carton 260gr">
+        <option value="Art Carton 310gr">
+        <option value="Ivory 300gr">
+        <option value="HVS 80gr / 100gr">
+        <option value="BW / Blues White 250gr">
+    </datalist>
+
+    <datalist id="finishing-suggestions">
+        <option value="Tanpa Finishing">
+        <option value="Laminasi Glossy">
+        <option value="Laminasi Doff">
+        <option value="Mata Ayam (4 Sudut)">
+        <option value="Mata Ayam (Tiap 50cm) + Lipat Pas">
+        <option value="Selongsong Kiri Kanan">
+        <option value="Potong Sisih">
+        <option value="Die-Cut / Kiss-Cut">
+        <option value="Lipat 2 / Lipat 3">
+        <option value="Jilid Spiral / Lakban / Lem Panas">
+    </datalist>
+</body>
+</html>
